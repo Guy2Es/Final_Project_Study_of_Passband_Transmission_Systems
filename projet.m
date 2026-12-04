@@ -28,11 +28,11 @@ h = rcosdesign(alpha, span, Ns, 'sqrt');
 suite_diracs = kron(dk, [1 zeros(1, Ns - 1)]);
 xe = filter(h, 1, suite_diracs); % Enveloppe complexe en bande de base
 
-%% 4. Transposition sur fréquence porteuse (Passe-bande)
+%% Transposition sur fréquence porteuse (Passe-bande)
 t = (0:length(xe) - 1) / Fs;
 x = real(xe .* exp(1j * 2 * pi * fc * t));
 
-%% Tracés temporels et spectraux demandés
+%% Tracés temporels et spectraux 
 figure('Name', 'Signaux bande de base et passe-bande');
 subplot(3,1,1);
 plot(t(1:200), real(xe(1:200))); grid on;
@@ -55,7 +55,7 @@ semilogy(f_axis, DSP_x); grid on;
 title('Densité Spectrale de Puissance de x(t) (f_c = 2000 Hz)');
 xlabel('Fréquence (Hz)'); ylabel('DSP (V^2/Hz)');
 
-%% 5. Validation de la chaîne SANS BRUIT (TEB doit être égal à 0)
+%% Validation de la chaîne SANS BRUIT (TEB doit être égal à 0)
 % Démodulation en bande de base (Fig. 1)
 r_I = x .* cos(2 * pi * fc * t);
 r_Q = -x .* sin(2 * pi * fc * t);
@@ -83,7 +83,7 @@ nb_bits_valides = length(bits_rec);
 TEB_sans_bruit = sum(bits(1:nb_bits_valides) ~= bits_rec) / nb_bits_valides;
 fprintf('TEB sans bruit = %e (doit être 0)\n', TEB_sans_bruit);
 
-%% 6. Simulation AVEC BRUIT AWGN (Eb/N0 de 0 à 8 dB)
+%% Simulation AVEC BRUIT AWGN (Eb/N0 de 0 à 8 dB)
 EbN0_dB = 0:1:8;
 TEB_sim = zeros(size(EbN0_dB));
 Px = mean(abs(x).^2); % Puissance du signal passe-bande x(t)
