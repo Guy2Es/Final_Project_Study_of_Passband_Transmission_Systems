@@ -161,30 +161,33 @@ bits_rec_sb = reshape([(I_dec_sb + 1)/2; (Q_dec_sb + 1)/2], 1, []);
 TEB_bb_sans_bruit = sum(bits(1:length(bits_rec_sb)) ~= bits_rec_sb) / length(bits_rec_sb);
 fprintf('TEB passe-bas sans bruit = %e\n', TEB_bb_sans_bruit);
 
-%% 3. Simulation AVEC BRUIT COMPLEXE AWGN (Eb/N0 de 0 à 8 dB)
+%% Simulation AVEC BRUIT COMPLEXE AWGN (Eb/N0 de 0 à 8 dB)
 TEB_sim_bb = zeros(size(EbN0_dB));
-Pxe = mean(abs(??).^2); % Puissance de l'enveloppe complexe xe (Eq. 2)
+Pxe = mean(abs(xe).^2); % Puissance de xe (dans Eq. 2)
 
 for idx = 1:length(EbN0_dB)
     EbN0_lin = 10^(EbN0_dB(idx) / 10);
     
-    % Variance du bruit sur chaque voie I et Q selon l'équation (2) du sujet :
-    % sigma_nI^2 = sigma_nQ^2 = (Pxe * Ns) / (2 * log2(M) * EbN0_lin)
-    sigma_nI2 = ??; 
+    % Variance du bruit sur chaque voie I et Q suit Eq.2 du sujet :
+    sigma_nI2 = (Pxe * Ns) / (2 * log2(M) * EbN0_lin); 
     
     % Génération du bruit complexe n(t) = nI(t) + j*nQ(t)
     nI = sqrt(sigma_nI2) * randn(1, length(xe));
-    nQ = ??; % Même variance et même longueur pour la voie Q
+    nQ = sqrt(sigma_nI2) * randn(1, length(xe)); % Même variance et même longueur
     bruit_complexe = nI + 1j * nQ;
     
     % Signal reçu complexe
     r_bb = xe + bruit_complexe;
     
-    % Filtrage adapté et échantillonnage
+    % Filtrage et échantillonnage
     z_bb = filter(h, 1, r_bb);
     z_ech = z_bb(n0 : Ns : end);
     
     % Sauvegarde des échantillons pour tracer la constellation à Eb/N0 = 6 dB
+    % 6 dB arbitrairement, tout en étant un compromis ok entre le début
+    % trop bruité et à 8 dB où les nuages peuvent être trop resserrés et
+    % pas lisibles
+
     if EbN0_dB(idx) == 6
         z_constellation = z_ech;
     end
@@ -197,13 +200,13 @@ for idx = 1:length(EbN0_dB)
     TEB_sim_bb(idx) = sum(bits(1:length(bits_rec)) ~= bits_rec) / length(bits_rec);
 end
 
-%% 4. Tracé de la constellation (à Eb/N0 = 6 dB)
+%% Tracé de la constellation (à Eb/N0 = 6 dB)
 figure('Name', 'Etape 2 - Constellation QPSK');
-scatter(??, ??, 'filled'); grid on; axis equal;
+scatter(real(z_constellation),imag(z_constellation) , 5 , 'filled'); grid on; axis equal;
 title('Constellation QPSK en sortie d''échantillonnage (E_b/N_0 = 6 dB)');
 xlabel('Voie en phase (I)'); ylabel('Voie en quadrature (Q)');
 
-%% 5. Comparaison des TEB : Passe-bande vs Équivalent Passe-bas
+%% Comparaison des TEB : Passe-bande vs Équivalent Passe-bas
 figure('Name', 'Etape 2 - Comparaison TEB');
 semilogy(EbN0_dB, TEB_sim, 'bo-', 'LineWidth', 1.5); hold on;
 semilogy(EbN0_dB, TEB_sim_bb, 'gx--', 'LineWidth', 1.5, 'MarkerSize', 8);
@@ -211,3 +214,16 @@ semilogy(EbN0_dB, TEB_theo, 'r:', 'LineWidth', 1.5); grid on;
 legend('TEB Passe-bande (Étape 1)', 'TEB Équivalent Passe-bas (Étape 2)', 'TEB Théorique');
 xlabel('E_b/N_0 (dB)'); ylabel('TEB');
 title('Validation de l''équivalence passe-bas / passe-bande (QPSK)');
+
+
+
+%% ETAPE 3 : chaines 4-ASK, 8-PSK and 16 QAM 
+
+% Paramètres 
+Fs = 12000 ;     % Frequence d'échantillonnage (Hz)
+Rb = 6000 ;      % Débit (bps)
+
+fc = 3000 ;      % Frequence porteuse(Hz) 
+% pas de valeur imposée, doit respecter critère de Shannon-Nyquist (Fs > 2[fc+ B / 2]) 
+
+Ns = Fs / 

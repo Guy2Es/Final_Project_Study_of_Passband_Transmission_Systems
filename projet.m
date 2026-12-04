@@ -184,6 +184,10 @@ for idx = 1:length(EbN0_dB)
     z_ech = z_bb(n0 : Ns : end);
     
     % Sauvegarde des échantillons pour tracer la constellation à Eb/N0 = 6 dB
+    % 6 dB arbitrairement, tout en étant un compromis ok entre le début
+    % trop bruité et à 8 dB où les nuages peuvent être trop resserrés et
+    % pas lisibles
+
     if EbN0_dB(idx) == 6
         z_constellation = z_ech;
     end
@@ -210,3 +214,20 @@ semilogy(EbN0_dB, TEB_theo, 'r:', 'LineWidth', 1.5); grid on;
 legend('TEB Passe-bande (Étape 1)', 'TEB Équivalent Passe-bas (Étape 2)', 'TEB Théorique');
 xlabel('E_b/N_0 (dB)'); ylabel('TEB');
 title('Validation de l''équivalence passe-bas / passe-bande (QPSK)');
+
+
+
+%% ETAPE 3 : chaines 4-ASK, 8-PSK and 16 QAM 
+
+% Paramètres
+Fs = 12000;      % Fréquence d'échantillonnage (Hz)
+Rb = 6000;       % Débit binaire (bps)
+fc = 3000;       % Fréquence porteuse (Hz)
+% pas de valeur imposée, doit respecter critère de Shannon-Nyquist (Fs > 2[fc+ B / 2]) 
+
+M = [4, 8, 16];  % Ordres : 4-ASK, 8-PSK, 16-QAM
+
+Rs = Rb ./ log2(M); % Débits symboles : [3000, 2000, 1500] bauds
+Ns = Fs ./ Rs;      % Facteurs de suréchantillonnage : [4, 6, 8]
+
+
