@@ -198,7 +198,7 @@ end
 
 %% Tracé de la constellation (à Eb/N0 = 6 dB)
 figure('Name', 'Etape 2 - Constellation QPSK');
-scatter(real(z_constellation),imag(z_constellation) , 'filled'); grid on; axis equal;
+scatter(real(z_constellation),imag(z_constellation) , 5 , 'filled'); grid on; axis equal;
 title('Constellation QPSK en sortie d''échantillonnage (E_b/N_0 = 6 dB)');
 xlabel('Voie en phase (I)'); ylabel('Voie en quadrature (Q)');
 
