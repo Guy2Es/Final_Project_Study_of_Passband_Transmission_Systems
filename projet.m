@@ -90,29 +90,46 @@ EbN0_dB = 0:1:8;
 TEB_sim = zeros(size(EbN0_dB));
 Px = mean(abs(x).^2); % Puissance du signal passe-bande x(t)
 
+nb_erreurs_cible = 200; % Seuil minimal d'erreurs à accumuler
+max_essais = 20 ;
+
 for idx = 1:length(EbN0_dB)
     EbN0_lin = 10^(EbN0_dB(idx) / 10);
     
     % Variance du bruit selon l'équation (1) du sujet
     sigma_n2 = (Px * Ns) / (2 * log2(M) * EbN0_lin);
-    bruit = sqrt(sigma_n2) * randn(1, length(x));
+
+    total_erreurs = 0;
+    total_bits    = 0;
+    essais        = 0;
     
-    % Signal reçu bruité
-    r = x + bruit;
+    % On répète tant qu'on n'a pas au moins 100 erreurs dans la limite de max_essais
+    while (total_erreurs < nb_erreurs_cible) && (essais < max_essais)
+        bruit = sqrt(sigma_n2) * randn(1, length(x));
     
-    % Démodulation bande de base
-    r_bb = r .* cos(2 * pi * fc * t) - 1j * r .* sin(2 * pi * fc * t);
+        % Signal reçu bruité
+        r = x + bruit;
     
-    % Filtrage adapté et échantillonnage
-    z = filter(h, 1, r_bb);
-    z_ech = z(n0 : Ns : end);
+        % Démodulation bande de base
+        r_bb = r .* cos(2 * pi * fc * t) - 1j * r .* sin(2 * pi * fc * t);
     
-    % Décision et demapping
-    I_dec = sign(real(z_ech)); I_dec(I_dec == 0) = 1;
-    Q_dec = sign(imag(z_ech)); Q_dec(Q_dec == 0) = 1;
-    bits_rec = reshape([(I_dec + 1)/2; (Q_dec + 1)/2], 1, []);
+        % Filtrage adapté et échantillonnage
+        z = filter(h, 1, r_bb);
+        z_ech = z(n0 : Ns : end);
     
-    TEB_sim(idx) = sum(bits(1:nb_bits_valides) ~= bits_rec) / nb_bits_valides;
+        % Décision et demapping
+        I_dec = sign(real(z_ech)); I_dec(I_dec == 0) = 1;
+        Q_dec = sign(imag(z_ech)); Q_dec(Q_dec == 0) = 1;
+        bits_rec = reshape([(I_dec + 1)/2; (Q_dec + 1)/2], 1, []);
+
+        total_erreurs = total_erreurs + sum(bits(1:nb_bits_valides) ~= bits_rec);
+        total_bits    = total_bits + nb_bits_valides;
+        essais        = essais + 1 ;
+    end
+    
+    %TEB_sim(idx) = sum(bits(1:nb_bits_valides) ~= bits_rec) / nb_bits_valides;
+    % Calcul du TEB sur l'ensemble des essais cumulés
+    TEB_sim(idx) = total_erreurs / total_bits;
 end
 
 % TEB théorique QPSK : Q(sqrt(2*Eb/N0)) = 0.5 * erfc(sqrt(Eb/N0))
@@ -166,39 +183,55 @@ fprintf('TEB passe-bas sans bruit = %e\n', TEB_bb_sans_bruit);
 TEB_sim_bb = zeros(size(EbN0_dB));
 Pxe = mean(abs(xe).^2); % Puissance de xe (dans Eq. 2)
 
+nb_erreurs_cible = 200; % Seuil minimal d'erreurs à accumuler
+max_essais = 20 ;
+
 for idx = 1:length(EbN0_dB)
     EbN0_lin = 10^(EbN0_dB(idx) / 10);
     
     % Variance du bruit sur chaque voie I et Q suit Eq.2 du sujet :
     sigma_nI2 = (Pxe * Ns) / (2 * log2(M) * EbN0_lin); 
     
-    % Génération du bruit complexe n(t) = nI(t) + j*nQ(t)
-    nI = sqrt(sigma_nI2) * randn(1, length(xe));
-    nQ = sqrt(sigma_nI2) * randn(1, length(xe)); % Même variance et même longueur
-    bruit_complexe = nI + 1j * nQ;
+    total_erreurs = 0;
+    total_bits    = 0;
+    essais        = 0;
     
-    % Signal reçu complexe
-    r_bb = xe + bruit_complexe;
-    
-    % Filtrage et échantillonnage
-    z_bb = filter(h, 1, r_bb);
-    z_ech = z_bb(n0 : Ns : end);
-    
-    % Sauvegarde des échantillons pour tracer la constellation à Eb/N0 = 6 dB
-    % 6 dB arbitrairement, tout en étant un compromis ok entre le début
-    % trop bruité et à 8 dB où les nuages peuvent être trop resserrés et
-    % pas lisibles
+    % On répète tant qu'on n'a pas au moins 100 erreurs dans la limite de max_essais
+    while (total_erreurs < nb_erreurs_cible) && (essais < max_essais)
 
-    if EbN0_dB(idx) == 6
-        z_constellation = z_ech;
-    end
+        % Génération du bruit complexe n(t) = nI(t) + j*nQ(t)
+        nI = sqrt(sigma_nI2) * randn(1, length(xe));
+        nQ = sqrt(sigma_nI2) * randn(1, length(xe)); % Même variance et même longueur
+        bruit_complexe = nI + 1j * nQ;
+        
+        % Signal reçu complexe
+        r_bb = xe + bruit_complexe;
+        
+        % Filtrage et échantillonnage
+        z_bb = filter(h, 1, r_bb);
+        z_ech = z_bb(n0 : Ns : end);
+        
+        % Sauvegarde des échantillons pour tracer la constellation à Eb/N0 = 6 dB
+        % 6 dB arbitrairement, tout en étant un compromis ok entre le début
+        % trop bruité et à 8 dB où les nuages peuvent être trop resserrés et
+        % pas lisibles
+
+        if (EbN0_dB(idx) == 6) && (essais == 0)
+            z_constellation = z_ech;
+        end
     
-    % Décision et demapping
-    I_dec = sign(real(z_ech)); I_dec(I_dec == 0) = 1;
-    Q_dec = sign(imag(z_ech)); Q_dec(Q_dec == 0) = 1;
-    bits_rec = reshape([(I_dec + 1)/2; (Q_dec + 1)/2], 1, []);
-    
-    TEB_sim_bb(idx) = sum(bits(1:length(bits_rec)) ~= bits_rec) / length(bits_rec);
+        % Décision et demapping
+        I_dec = sign(real(z_ech)); I_dec(I_dec == 0) = 1;
+        Q_dec = sign(imag(z_ech)); Q_dec(Q_dec == 0) = 1;
+        bits_rec = reshape([(I_dec + 1)/2; (Q_dec + 1)/2], 1, []);
+
+        total_erreurs = total_erreurs + sum(bits(1:nb_bits_valides) ~= bits_rec);
+        total_bits    = total_bits + nb_bits_valides;
+        essais        = essais + 1;
+    end 
+    % Calcul du TEB sur l'ensemble des essais cumulés
+    TEB_sim_bb(idx) = total_erreurs / total_bits;
+    %TEB_sim_bb(idx) = sum(bits(1:length(bits_rec)) ~= bits_rec) / length(bits_rec);
 end
 
 %% Tracé de la constellation (à Eb/N0 = 6 dB)
@@ -210,7 +243,7 @@ xlabel('Voie en phase (I)'); ylabel('Voie en quadrature (Q)');
 %% Comparaison des TEB : Passe-bande vs Équivalent Passe-bas
 figure('Name', 'Etape 2 - Comparaison TEB');
 semilogy(EbN0_dB, TEB_sim, 'bo-', 'LineWidth', 1.5); hold on;
-semilogy(EbN0_dB, TEB_sim_bb, 'gx--', 'LineWidth', 1.5, 'MarkerSize', 8);
+semilogy(EbN0_dB, TEB_sim_bb, 'gx-', 'LineWidth', 1.5, 'MarkerSize', 8);
 semilogy(EbN0_dB, TEB_theo, 'r:', 'LineWidth', 1.5); grid on;
 legend('TEB Passe-bande (Étape 1)', 'TEB Équivalent Passe-bas (Étape 2)', 'TEB Théorique');
 xlabel('E_b/N_0 (dB)'); ylabel('TEB');

@@ -30,8 +30,9 @@ suite_diracs = kron(dk, [1 zeros(1, Ns - 1)]);
 xe = filter(h, 1, suite_diracs); % Enveloppe complexe en bande de base
 
 %% Transposition sur fréquence porteuse (Passe-bande)
-t = (0:length(xe) - 1) / Fs;
+
 x = real(xe .* exp(1j * 2 * pi * fc * t));
+t = (0:length(xe) - 1) / Fs;
 
 %% Tracés temporels et spectraux 
 figure('Name', 'Signaux bande de base et passe-bande');
@@ -216,14 +217,238 @@ xlabel('E_b/N_0 (dB)'); ylabel('TEB');
 title('Validation de l''équivalence passe-bas / passe-bande (QPSK)');
 
 
-
 %% ETAPE 3 : chaines 4-ASK, 8-PSK and 16 QAM 
 
-% Paramètres 
-Fs = 12000 ;     % Frequence d'échantillonnage (Hz)
-Rb = 6000 ;      % Débit (bps)
-
-fc = 3000 ;      % Frequence porteuse(Hz) 
+% Paramètres
+Fs = 12000;      % Fréquence d'échantillonnage (Hz)
+Rb = 6000;       % Débit binaire (bps)
+fc = 3000;       % Fréquence porteuse (Hz)
 % pas de valeur imposée, doit respecter critère de Shannon-Nyquist (Fs > 2[fc+ B / 2]) 
 
-Ns = Fs / 
+nb_bits = 120000;    % Nombre total de bits générés (dois être divisible par 2, 3, 4 donc PPCM 12, on prend un multipel de 12)
+bits = randi([0 1], 1, nb_bits);
+
+M = [4, 8, 16];  % Ordres : 4-ASK, 8-PSK, 16-QAM
+
+Rs = Rb ./ log2(M); % Débits symboles : [3000, 2000, 1500] bauds
+Ns = Fs ./ Rs;      % Facteurs de suréchantillonnage : [4, 6, 8]
+
+
+%% CHAÎNE 4-ASK (indice 1)
+
+M_ask  = M(1);        % = 4
+Ns_ask = Ns(1);       % = 4
+k_ask  = log2(M(1));  % = 2
+
+% regroupe les bits par paires -> entier de 0 à 3
+bits_resh = reshape(bits, k_ask, []);
+sym_idx = 2 * bits_resh(1, :) + bits_resh(2, :); % '00'->0, '01'->1, '10'->2, '11'->3
+
+% Mapping 4-ASK Gray : 0->-3, 1->-1, 3->+1, 2->+3 
+dk = pammod(sym_idx, M_ask, 0, 'gray'); % pammod() le fait direct, plutot que faire des if else en chaine
+
+h = rcosdesign(alpha, span, Ns_ask, 'sqrt');
+suite_diracs = kron(dk, [1 zeros(1, Ns_ask - 1)]);
+xe = filter(h, 1, suite_diracs);
+
+t = (0:length(xe) - 1) / Fs;
+x = real(xe .* exp(1j * 2 * pi * fc * t));
+
+Px = mean(abs(x).^2);
+n0 = span * Ns_ask + 1;
+TEB_sim = zeros(size(EbN0_dB));
+
+for idx = 1:length(EbN0_dB)
+    EbN0_lin = 10^(EbN0_dB(idx) / 10);
+    
+    % Variance du bruit (tjrs meme formule Eq. 1)
+    sigma_n2 = (Px * Ns_ask) / (2 * k_ask * EbN0_lin);
+    bruit = sqrt(sigma_n2) * randn(1, length(x));
+    
+    r = x + bruit;
+    
+    % Démodulation bande de base (x2 pour virer le facteur 1/2 qui est arrivé avec le cos^2 de xe*exp)
+    r_bb = 2 * (r .* cos(2 * pi * fc * t));
+    
+    z = filter(h, 1, r_bb);
+    z_ech = z(n0 : Ns_ask : end);
+    
+    % Décision et demapping Gray (seuils auto à -2, 0, +2)
+    sym_dec = pamdemod(real(z_ech), M_ask, 0, 'gray');
+    bits_rec = reshape([floor(sym_dec / 2); mod(sym_dec, 2)], 1, []);
+    
+    nb_bits_valides = length(bits_rec);
+    TEB_sim(idx) = sum(bits(1:nb_bits_valides) ~= bits_rec) / nb_bits_valides;
+end
+
+% Save et TEB théorique pour 4-ASK
+x_ask        = x;
+TEB_ask      = TEB_sim;
+TEB_theo_ask = (3/4) * qfunc(sqrt((4/5) * 10.^(EbN0_dB / 10)));
+
+%% CHAÎNE 8-PSK (indice 2)
+
+M_psk  = M(2);         % = 8
+Ns_psk = Ns(2);        % = 6
+k_psk  = log2(M_psk);  % = 3
+
+% Regroupement des bits en triplets -> de 0 et 7
+bits_resh = reshape(bits, k_psk, []);
+sym_idx = 4 * bits_resh(1, :) + 2 * bits_resh(2, :) + bits_resh(3, :);
+
+% Mapping 8-PSK Gray sur le cercle unité
+dk = pskmod(sym_idx, M_psk, 0, 'gray');
+
+h = rcosdesign(alpha, span, Ns_psk, 'sqrt');
+suite_diracs = kron(dk, [1 zeros(1, Ns_psk - 1)]);
+xe = filter(h, 1, suite_diracs);
+
+t = (0:length(xe) - 1) / Fs;
+x = real(xe .* exp(1j * 2 * pi * fc * t));
+
+Px = mean(abs(x).^2);
+n0 = span * Ns_ask + 1;
+TEB_sim = zeros(size(EbN0_dB));
+
+for idx = 1:length(EbN0_dB)
+    EbN0_lin = 10^(EbN0_dB(idx) / 10);
+    
+    % Variance du bruit (tjrs meme formule Eq. 1)
+    sigma_n2 = (Px * Ns_psk) / (2 * k_psk * EbN0_lin);
+    bruit = sqrt(sigma_n2) * randn(1, length(x));
+    
+    r = x + bruit;
+    
+    % Démodulation bande de base complexe (I et Q, avec facteur 2)
+    r_bb = 2 * (r .* cos(2 * pi * fc * t) - 1j * r .* sin(2 * pi * fc * t));
+    
+    z = filter(h, 1, r_bb);
+    z_ech = z(n0 : Ns_psk : end);
+    
+    % Décision et demapping Gray 
+    sym_dec = pskdemod(z_ech, M_psk, 0, 'gray');
+    
+    % Reconversion des entiers (0..7) en 3 bits (b1, b2, b3)
+    b1 = floor(sym_dec / 4);
+    b2 = floor(mod(sym_dec, 4) / 2);
+    b3 = mod(sym_dec, 2);
+    bits_rec = reshape([b1; b2; b3], 1, []);
+    
+    nb_bits_valides = length(bits_rec);
+    TEB_sim(idx) = sum(bits(1:nb_bits_valides) ~= bits_rec) / nb_bits_valides;
+end
+
+% Save et TEB théorique 8-PSK
+x_psk        = x;
+TEB_psk      = TEB_sim;
+TEB_theo_psk = (2/3) * qfunc(sqrt(6 * (sin(pi/8)^2) * 10.^(EbN0_dB / 10)));
+
+%% CHAÎNE 16-QAM (indice 3)
+
+M_qam  = M(3);         % = 16
+Ns_qam = Ns(3);        % = 8
+k_qam = log2(M_qam) ;  % = 4
+
+% Regroupement des bits par 4 -> de 0 et 15
+bits_resh = reshape(bits, k_qam, []);
+sym_idx = 8 * bit_resh(1, :) + 4 * bits_resh(2, :) + 2 * bits_resh(3, :) + bits_resh(4, :);
+
+% Mapping 16-QAM Gray (grille -3, -1, +1, +3 sur I et Q)
+dk = qammod(sym_idx, M_qam, 'gray');
+
+h = rcosdesign(alpha, span, Ns_qam, 'sqrt');
+suite_diracs = kron(dk, [1 zeros(1, Ns_qam - 1)]);
+xe = filter(h, 1, suite_diracs);
+
+t = (0:length(xe) - 1) / Fs;
+x = real(xe .* exp(1j * 2 * pi * fc * t));
+
+Px = mean(abs(x).^2);
+n0 = span * Ns_qam + 1;
+TEB_sim = zeros(size(EbN0_dB));
+
+for idx = 1:length(EbN0_dB)
+    EbN0_lin = 10^(EbN0_dB(idx) / 10);
+    
+    % Variance du bruit (tjrs meme formule Eq. 1)
+    sigma_n2 = (Px * Ns_qam) / (2 * k_qam * EbN0_lin);
+    bruit = sqrt(sigma_n2) * randn(1, length(x));
+    
+    r = x + bruit;
+    
+    % Démodulation bande de base complexe (I et Q, avec facteur 2)
+    r_bb = 2 * (r .* cos(2 * pi * fc * t) - 1j * r .* sin(2 * pi * fc * t));
+    
+    z = filter(h, 1, r_bb);
+    z_ech = z(n0 : Ns_qam : end);
+    
+    % Décision et demapping Gray 
+    sym_dec = qamdemod(z_ech, M_psk, 'gray');
+    
+    % Reconversion des entiers (0..7) en 3 bits (b1, b2, b3)
+    b1 = floor(sym_dec / 4);
+    b2 = floor(mod(sym_dec, 4) / 4);
+    b3 = floor(sym_dec, 2);
+    b4 = mod(sym_dec, 2) ;
+    bits_rec = reshape([b1; b2; b3], 1, []);
+    
+    nb_bits_valides = length(bits_rec);
+    TEB_sim(idx) = sum(bits(1:nb_bits_valides) ~= bits_rec) / nb_bits_valides;
+end
+
+% Save et TEB théorique 8-PSK
+x_qam        = x;
+TEB_qam      = TEB_sim;
+TEB_theo_qam = (2/3) * qfunc(sqrt(6 * (sin(pi/8)^2) * 10.^(EbN0_dB / 10)));
+
+%% QPSK pour comparaison (avec nouveaux params Fs = 12kHz; Rb = 6kbps)
+
+M_qpsk  = M(1);
+Ns_qpsk = Ns(1);
+
+bits_resh = reshape(bits, 2, []);
+I_sym = 2 * bits_resh(1, :) - 1; % 0 -> -1, 1 -> +1
+Q_sym = 2 * bits_resh(2, :) - 1; % 0 -> -1, 1 -> +1
+dk = I_sym + 1j * Q_sym;         % Symboles complexes
+
+h = rcosdesign(alpha, span, Ns_qpsk, 'sqrt');
+suite_diracs = kron(dk, [1 zeros(1, Ns_qpsk - 1)]);
+xe = filter(h, 1, suite_diracs); % Enveloppe complexe en bande de base
+
+t = (0:length(xe) - 1) / Fs;
+x = real(xe .* exp(1j * 2 * pi * fc * t));
+
+Px = mean(abs(x).^2);
+n0 = span * Ns_qpsk + 1;
+TEB_sim = zeros(size(EbN0_dB));
+
+for idx = 1:length(EbN0_dB)
+    EbN0_lin = 10^(EbN0_dB(idx) / 10);
+    
+    % Variance du bruit selon l'équation (1) du sujet
+    sigma_n2 = (Px * Ns_qpsk) / (2 * log2(M_qpsk) * EbN0_lin);
+    bruit = sqrt(sigma_n2) * randn(1, length(x));
+    
+    % Signal reçu bruité
+    r = x + bruit;
+    
+    % Démodulation bande de base
+    r_bb = r .* cos(2 * pi * fc * t) - 1j * r .* sin(2 * pi * fc * t);
+    
+    % Filtrage adapté et échantillonnage
+    z = filter(h, 1, r_bb);
+    z_ech = z(n0 : Ns_qpsk: end);
+    
+    % Décision et demapping
+    I_dec = sign(real(z_ech)); I_dec(I_dec == 0) = 1;
+    Q_dec = sign(imag(z_ech)); Q_dec(Q_dec == 0) = 1;
+    bits_rec = reshape([(I_dec + 1)/2; (Q_dec + 1)/2], 1, []);
+    
+    nb_bits_valides = length(bits_rec);
+    TEB_sim(idx) = sum(bits(1:nb_bits_valides) ~= bits_rec) / nb_bits_valides;
+end
+
+% save des valeurs pour comparaison
+x_qpsk   = x;
+TEB_qpsk = TEB_sim;
+
